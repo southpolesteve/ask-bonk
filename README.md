@@ -6,11 +6,13 @@
 
 Just `/bonk` it.
 
-It's a code (and docs!) review agent that responds to mentions in issues and PRs. Built on [OpenCode](https://github.com/sst/opencode), Bonk can review code, answer questions about your codebase, and make changes directly by opening PRs and telling you where you can do better.
+> **This fork ports Bonk from OpenCode to [Flue](https://github.com/withastro/flue)**, Astro's sandbox agent framework. The agent loop, sandbox execution, and GitHub Action runner are all Flue-based; the GitHub App plumbing (OIDC token exchange, run tracking, webhooks) is unchanged.
+
+It's a code (and docs!) review agent that responds to mentions in issues and PRs. Built on [Flue](https://github.com/withastro/flue), Bonk can review code, answer questions about your codebase, and make changes directly by opening PRs and telling you where you can do better.
 
 - **Code & doc review** - Get feedback on PRs, explain code, or ask questions about your repo just by mentioning `/bonk` in an issue, PR comment or even line comments.
 - **Make changes** - Bonk can edit files and create PRs from issues and update PRs.
-- **Fully configurable** - Supports any [model provider](https://opencode.ai/docs/providers) that OpenCode does (Anthropic, OpenAI, Google, etc.). Why reinvent the wheel when there's a perfectly round one already?
+- **Fully configurable** - Supports any model provider that Flue does (Anthropic, OpenAI, OpenRouter, and any provider registered via `registerProvider`). Why reinvent the wheel when there's a perfectly round one already?
 
 ## Installation
 
@@ -67,15 +69,15 @@ jobs:
       - name: Run Bonk
         uses: ask-bonk/ask-bonk/github@main
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }} # or the supported provider of your choice
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # or the supported provider of your choice
         with:
-          model: "opencode/claude-opus-4-5"
+          model: "anthropic/claude-opus-4-8"
           mentions: "/bonk,@ask-bonk"
 ```
 
 #### 3. Add Your API Key
 
-Add `OPENCODE_API_KEY` to your repository secrets (**Settings** > **Secrets and variables** > **Actions**) - [get one here](https://opencode.ai/api-keys)
+Add `ANTHROPIC_API_KEY` to your repository secrets (**Settings** > **Secrets and variables** > **Actions**) - [get one here](https://console.anthropic.com/)
 
 #### 4. Start Using Bonk
 
@@ -83,28 +85,15 @@ Mention `@ask-bonk` or `/bonk` in any issue or PR comment.
 
 ### Using Other Providers
 
-[Any OpenCode provider](https://opencode.ai/docs/providers/) is supported. Update your `bonk.yml` workflow file to specify a different model and pass the appropriate API key:
+Any Flue-supported provider works. Models use Flue's `provider/model` specifier format. Update your `bonk.yml` workflow file to specify a different model and pass the appropriate API key:
 
 ```yaml
 - name: Run Bonk
   uses: ask-bonk/ask-bonk/github@main
   env:
-    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   with:
-    model: anthropic/claude-sonnet-4-20250514
-```
-
-You can also configure Bonk to use [Cloudflare AI Gateway](https://developers.cloudflare.com/ai-gateway/):
-
-```yaml
-- name: Run Bonk
-  uses: ask-bonk/ask-bonk/github@main
-  env:
-    CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    CLOUDFLARE_GATEWAY_ID: ${{ secrets.CLOUDFLARE_GATEWAY_ID }}
-    CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  with:
-    model: cloudflare-ai-gateway/anthropic/claude-opus-4-5
+    model: openai/gpt-5.5
 ```
 
 ## GitHub Workflows
@@ -162,9 +151,9 @@ The default workflow triggers on `issue_comment` and `pull_request_review_commen
 - name: Run Bonk
   uses: ask-bonk/ask-bonk/github@main
   env:
-    OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   with:
-    model: "opencode/claude-opus-4-5"
+    model: "anthropic/claude-opus-4-8"
     mentions: "/review"
     prompt: |
       Review this PR for bugs, security issues, and style. Leave suggestions
@@ -181,9 +170,9 @@ By default, Bonk's installation token has full write access. Use `token_permissi
 - name: Run Bonk
   uses: ask-bonk/ask-bonk/github@main
   env:
-    OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   with:
-    model: "opencode/claude-opus-4-5"
+    model: "anthropic/claude-opus-4-8"
     mentions: "/review"
     token_permissions: NO_PUSH
 ```
@@ -195,24 +184,6 @@ token_permissions: '{"contents": "read", "pull_requests": "read"}'
 ```
 
 Custom objects are merged with the defaults and each permission is clamped to the lower of the two -- callers can reduce permissions but never escalate. Invalid input (unknown presets, bad JSON, unrecognized values) fails closed to `NO_PUSH`.
-
-#### Version Pinning
-
-By default, Bonk installs the latest OpenCode release. If a release is broken, you can pin to a known-good version:
-
-```yaml
-- name: Run Bonk
-  uses: ask-bonk/ask-bonk/github@main
-  env:
-    OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-  with:
-    model: "opencode/claude-opus-4-5"
-    opencode_version: "1.2.16"
-```
-
-Accepts a semver string (e.g., `"1.2.16"`, `"1.2.16-beta.1"`), `"latest"`, or `"dev"`. Invalid input (including `v`-prefixed versions, incomplete versions, or strings containing shell metacharacters) silently falls back to `"latest"` with a warning in the workflow log.
-
-The `opencode_dev` input takes precedence over `opencode_version` -- setting `opencode_dev: "true"` always installs from the dev channel regardless of the pinned version.
 
 #### Scheduled Tasks
 
@@ -236,9 +207,9 @@ jobs:
       - name: Run Bonk
         uses: ask-bonk/ask-bonk/github@main
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
-          model: "opencode/claude-opus-4-5"
+          model: "anthropic/claude-opus-4-8"
           prompt: |
             Update all dependencies to their latest compatible versions.
             Run tests and type-check after updating.
@@ -267,25 +238,25 @@ sst/ion (webhook)             | ████████████████
 ask-bonk/ask-bonk (finalize)  | ████████████                             | 45
 ```
 
-## `/ask` Sandbox Mode
+## Ask Sandbox Mode (`/workflows/ask`)
 
 > :warning: **Experimental and work-in-progress.** Uses the [Cloudflare Sandbox SDK](https://sandbox.cloudflare.com/) to run off-GitHub tasks.
 
-For programmatic access, Bonk exposes an `/ask` endpoint that runs OpenCode directly in a Cloudflare Sandbox. This allows you to integrate Bonk into your own workflows, scripts, or applications without going through GitHub issues and PRs.
+For programmatic access, Bonk exposes the ask workflow — a [Flue workflow](https://github.com/withastro/flue) that runs the agent against your repository inside a Cloudflare Sandbox container. This allows you to integrate Bonk into your own workflows, scripts, or applications without going through GitHub issues and PRs.
 
 **Requirements:**
 
 - The [ask-bonk GitHub App](https://github.com/apps/ask-bonk) must be installed on the target repository
 - Set a secret for bearer auth: `openssl rand -hex 32 | tee >(npx wrangler@latest secret put ASK_SECRET)`
 
-When you make a request to `/ask`:
+When you invoke the workflow:
 
 1. Bonk clones your repository into an isolated sandbox
-2. Runs OpenCode with your prompt against the codebase
-3. Returns the response as a Server-Sent Events (SSE) stream
+2. Runs a Flue agent (with built-in read/write/edit/bash/grep/glob tools) against the codebase
+3. Returns the response and the list of changed files
 
 ```bash
-curl -N https://ask-bonk.silverlock.workers.dev/ask \
+curl "https://ask-bonk.silverlock.workers.dev/workflows/ask?wait=result" \
   -H "Authorization: Bearer $ASK_SECRET" \
   -H "Content-Type: application/json" \
   -d '{
@@ -295,43 +266,32 @@ curl -N https://ask-bonk.silverlock.workers.dev/ask \
   }'
 ```
 
+Drop `?wait=result` to get a `202` with a run id instead, then stream run events from `GET /runs/:runId` (Flue's durable run streams).
+
 Optional fields:
 
-- `model` - Override the default model (e.g., `"anthropic/claude-sonnet-4-20250514"`)
-- `agent` - Use a specific OpenCode agent
-- `config` - Pass custom OpenCode configuration
+- `model` - Override the default model (e.g., `"anthropic/claude-sonnet-4-6"`)
+- `instructions` - Extra system instructions appended to the agent's defaults
+- `thinkingLevel` - Reasoning effort: `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`
 
 ## Config
 
-Bonk is configured via your workflow file and OpenCode's config. There are no built-in defaults beyond what you specify.
+Bonk is configured via your workflow file. There are no built-in defaults beyond what you specify.
 
 ### Workflow Inputs
 
-| Input                | Description                                                                      | Required |
-| -------------------- | -------------------------------------------------------------------------------- | -------- |
-| `model`              | Model to use (e.g., `opencode/claude-opus-4-5`)                                  | Yes      |
-| `mentions`           | Comma-separated triggers (e.g., `/bonk,@ask-bonk`)                               | No       |
-| `permissions`        | Required permission: `admin`, `write`, `any`, or `CODEOWNERS`                    | No       |
-| `token_permissions`  | Scope the installation token: `NO_PUSH`, `WRITE`, or JSON                        | No       |
-| `opencode_version`   | Pin to a specific OpenCode version (e.g., `"1.2.16"`). Defaults to `"latest"`.   | No       |
-| `opencode_dev`       | Install from the dev channel instead of latest release (`"true"` / `"false"`)    | No       |
-| `agent`              | OpenCode agent to use                                                            | No       |
-| `prompt`             | Custom prompt (for scheduled/dispatch workflows)                                 | No       |
+| Input               | Description                                                                            | Required |
+| ------------------- | -------------------------------------------------------------------------------------- | -------- |
+| `model`             | Flue model specifier (e.g., `anthropic/claude-opus-4-8`)                               | Yes      |
+| `mentions`          | Comma-separated triggers (e.g., `/bonk,@ask-bonk`)                                     | No       |
+| `permissions`       | Required permission: `admin`, `write`, `any`, or `CODEOWNERS`                          | No       |
+| `token_permissions` | Scope the installation token: `NO_PUSH`, `WRITE`, or JSON                              | No       |
+| `variant`           | Reasoning effort mapped to Flue's thinkingLevel (`minimal` … `xhigh`; `max` = `xhigh`) | No       |
+| `prompt`            | Custom prompt (for scheduled/dispatch workflows)                                       | No       |
 
-### OpenCode Config
+### Repo Context
 
-For advanced configuration (custom providers, system prompts, custom tools, etc.), create `.opencode/opencode.jsonc` in your repository. See [OpenCode docs](https://opencode.ai/docs/config) for all options.
-
-```jsonc
-{
-  "provider": {
-    "anthropic": {},
-  },
-  "model": {
-    "default": "anthropic/claude-sonnet-4-20250514",
-  },
-}
-```
+Flue agents read [`AGENTS.md`](https://agents.md) from the root of your repository checkout at runtime — use it for project conventions and global context. Reusable agent tasks can be added as [skills](https://github.com/withastro/flue) in `.agents/skills/<name>/SKILL.md`.
 
 ## Self-Hosting
 
@@ -355,7 +315,9 @@ Required secrets (set via `wrangler secret put`):
 - `GITHUB_APP_PRIVATE_KEY` - Your GitHub App private key (PEM format)
 - `GITHUB_WEBHOOK_SECRET` - Webhook secret for verifying GitHub requests
 
-BYO LLM keys: any [OpenCode supported provider](https://opencode.ai/docs/providers/) is, well, supported. Users provide their own API keys via repository secrets in their workflows.
+For the ask sandbox mode, also set `ANTHROPIC_API_KEY` (or your provider's key) via `wrangler secret put` so the Worker-side agent can call the model.
+
+BYO LLM keys for the GitHub Action: any Flue-supported provider works. Users provide their own API keys via repository secrets in their workflows.
 
 ## Contributing
 

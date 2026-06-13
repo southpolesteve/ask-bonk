@@ -9,7 +9,7 @@ import {
   createPullRequest,
   findOpenPR,
 } from "./github";
-import workflowTemplate from "../cli/templates/bonk.yml.hbs";
+import workflowTemplate from "../cli/templates/bonk.yml.hbs?raw";
 import { createLogger } from "./log";
 
 const WORKFLOW_FILE_PATH = ".github/workflows/bonk.yml";
@@ -116,7 +116,7 @@ After merging, ensure the following secret is set in your repository:
 
 1. Go to **Settings** > **Secrets and variables** > **Actions**
 2. Add a new repository secret:
-   - **Name**: \`OPENCODE_API_KEY\`
+   - **Name**: \`ANTHROPIC_API_KEY\`
    - **Value**: Your Anthropic API key (get one at https://console.anthropic.com/)
 
 ## Usage
@@ -154,7 +154,7 @@ Or use the slash command:
       owner,
       repo,
       issueNumber,
-      `I noticed the workflow file is missing. I've created a PR to add it: #${prNumber}\n\nOnce merged and configured with your \`OPENCODE_API_KEY\` secret, mention me again!\n\n${prUrl}`,
+      `I noticed the workflow file is missing. I've created a PR to add it: #${prNumber}\n\nOnce merged and configured with your \`ANTHROPIC_API_KEY\` secret, mention me again!\n\n${prUrl}`,
     );
   } catch (error) {
     workflowLog.errorWithException("workflow_setup_comment_failed", error, {

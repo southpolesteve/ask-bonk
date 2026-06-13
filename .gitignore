@@ -171,3 +171,7 @@ package-lock.json
 
 # CLI binary
 cli/bonk
+
+# flue build intermediates
+.flue-vite/
+.flue-vite.wrangler.jsonc

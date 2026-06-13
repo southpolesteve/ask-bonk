@@ -1,9 +1,9 @@
 // Consolidated orchestrator for Bonk GitHub Action pre-flight steps.
 //
-// Consolidated from 7 separate bun invocations (permissions, setup, version,
-// prompt, oidc-exchange, fork-comment, require-oidc, track) into a single process.
-// Eliminates ~6 bun cold starts and enables parallelism between independent
-// network calls (version, prompt, oidc-exchange run concurrently).
+// Consolidated from separate bun invocations (permissions, setup, prompt,
+// oidc-exchange, fork-comment, require-oidc, track) into a single process.
+// Eliminates bun cold starts and enables parallelism between independent
+// network calls (prompt and oidc-exchange run concurrently).
 //
 // Still executed via `bun run` — no pre-bundled dist/ needed.
 // finalize.ts remains separate because it runs with `if: always()`.
@@ -16,7 +16,6 @@ import {
   getApiBaseUrl,
   detectForkFromPR,
   parseTokenPermissions,
-  validateOpenCodeVersion,
   checkPermissionLevel,
   extractMentionPrompt,
   appendGitHubValue,
@@ -293,25 +292,6 @@ async function checkSetup(): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
-// Version
-// ---------------------------------------------------------------------------
-
-function resolveVersion(): void {
-  const isDev = process.env.OPENCODE_DEV === "true";
-  core.setOutput("dev", isDev ? "true" : "false");
-
-  const rawVersion = process.env.OPENCODE_VERSION;
-  const resolvedVersion = validateOpenCodeVersion(rawVersion);
-  if (rawVersion && rawVersion.trim() !== resolvedVersion && resolvedVersion === "latest") {
-    core.warning(
-      `Invalid opencode_version "${rawVersion}" — falling back to "latest". Use a semver string (e.g. "1.2.16") or "latest".`,
-    );
-  }
-  core.setOutput("opencode_version", resolvedVersion);
-  core.info(`Resolved opencode version: ${resolvedVersion}`);
-}
-
-// ---------------------------------------------------------------------------
 // Prompt
 // ---------------------------------------------------------------------------
 
@@ -461,10 +441,13 @@ async function buildPrompt(): Promise<PromptResult> {
     core.info(`Non-fork PR context set: ${owner}/${repo}#${process.env.PR_NUMBER}`);
   }
 
+  // The Flue runner has no separate prompt-extraction step (OpenCode's
+  // `github run` used to re-extract the mention prompt itself), so the
+  // assembled prompt must always include the user's request.
   const userPrompt = process.env.USER_PROMPT?.trim();
   if (userPrompt) {
     parts.push(userPrompt);
-  } else if (parts.length > 0) {
+  } else {
     const commentPrompt = extractMentionPrompt(
       process.env.COMMENT_BODY || process.env.REVIEW_BODY,
       process.env.MENTIONS,
@@ -603,8 +586,8 @@ async function handleFork(oidcFailed: boolean): Promise<void> {
   }
 
   if (!oidcFailed) {
-    core.info("Fork PR with OIDC token available. OpenCode will run in comment-only mode.");
-    core.setOutput("run_opencode", "true");
+    core.info("Fork PR with OIDC token available. The agent will run in comment-only mode.");
+    core.setOutput("run_agent", "true");
     return;
   }
 
@@ -788,10 +771,8 @@ async function main() {
   const shouldSkip = await checkSetup();
   if (shouldSkip) return;
 
-  // Step 3: Resolve version (synchronous), then run prompt and OIDC exchange
-  // in parallel (they are independent of each other).
-  resolveVersion();
-
+  // Step 3: Run prompt and OIDC exchange in parallel (they are independent
+  // of each other).
   const [promptResult, oidcResult] = await Promise.all([buildPrompt(), exchangeOidc()]);
 
   // Set prompt outputs

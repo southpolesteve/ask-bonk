@@ -30,11 +30,11 @@ import {
 } from "./github";
 
 const GITHUB_APP_URL = "https://github.com/apps/ask-bonk";
-const DEFAULT_MODEL = "opencode/claude-opus-4-5";
+const DEFAULT_MODEL = "anthropic/claude-opus-4-8";
 const BOT_MENTION = "@ask-bonk";
 const BOT_COMMAND = "/bonk";
 
-type ProviderChoice = "opencode-zen" | "anthropic" | "openai" | "other";
+type ProviderChoice = "anthropic" | "openai" | "openrouter" | "other";
 type WorkflowPreset = "bonk" | "scheduled" | "triage" | "review" | "custom";
 type EventTrigger =
   | "issue_comment"
@@ -62,25 +62,25 @@ interface WorkflowConfig {
   permissions: "read" | "write";
 }
 
-// Provider configurations
+// Provider configurations (Flue "provider/model" specifiers)
 const PROVIDERS: Record<ProviderChoice, { name: string; keyName: string; defaultModel: string }> = {
-  "opencode-zen": {
-    name: "OpenCode Zen",
-    keyName: "OPENCODE_API_KEY",
-    defaultModel: "opencode/claude-opus-4-5",
-  },
   anthropic: {
     name: "Anthropic",
     keyName: "ANTHROPIC_API_KEY",
-    defaultModel: "claude-sonnet-4-20250514",
+    defaultModel: "anthropic/claude-opus-4-8",
   },
   openai: {
     name: "OpenAI",
     keyName: "OPENAI_API_KEY",
-    defaultModel: "gpt-4o",
+    defaultModel: "openai/gpt-5.5",
+  },
+  openrouter: {
+    name: "OpenRouter",
+    keyName: "OPENROUTER_API_KEY",
+    defaultModel: "openrouter/moonshotai/kimi-k2.6",
   },
   other: {
-    name: "Other OpenCode supported provider",
+    name: "Other Flue supported provider",
     keyName: "",
     defaultModel: "",
   },
@@ -125,10 +125,10 @@ async function selectProvider(): Promise<ProviderConfig> {
   const provider = (await p.select({
     message: "Select your LLM provider",
     options: [
-      { value: "opencode-zen", label: "OpenCode Zen", hint: "recommended" },
-      { value: "anthropic", label: "Anthropic" },
+      { value: "anthropic", label: "Anthropic", hint: "recommended" },
       { value: "openai", label: "OpenAI" },
-      { value: "other", label: "Other OpenCode supported provider" },
+      { value: "openrouter", label: "OpenRouter" },
+      { value: "other", label: "Other Flue supported provider" },
     ],
   })) as ProviderChoice;
 
@@ -594,7 +594,7 @@ async function buildPresetWorkflow(
     name,
     filename,
     model,
-    keyName: providerConfig?.keyName || "OPENCODE_API_KEY",
+    keyName: providerConfig?.keyName || "ANTHROPIC_API_KEY",
     events: presetDefaults.events!,
     mentions: presetDefaults.mentions,
     cron,
@@ -759,7 +759,7 @@ async function buildCustomWorkflow(providerConfig?: ProviderConfig): Promise<Wor
     name,
     filename,
     model,
-    keyName: providerConfig?.keyName || "OPENCODE_API_KEY",
+    keyName: providerConfig?.keyName || "ANTHROPIC_API_KEY",
     events,
     mentions,
     prompt,
@@ -790,7 +790,7 @@ function getUsageDescription(preset: WorkflowPreset, config: WorkflowConfig): st
 
 async function showMenu() {
   p.intro(
-    "Bonk CLI: a command-line helper for installing Bonk, a code-review tool build on OpenCode",
+    "Bonk CLI: a command-line helper for installing Bonk, a code & docs agent built on Flue",
   );
 
   const action = await p.select({

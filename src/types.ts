@@ -1,10 +1,10 @@
 import type { Sandbox } from "@cloudflare/sandbox";
 import type { AgentNamespace } from "agents";
-import type { Config } from "@opencode-ai/sdk";
 import type { RepoAgent } from "./agent";
 
-// Default model used across the application when no model is specified
-export const DEFAULT_MODEL = "opencode/claude-opus-4-5";
+// Default model used across the application when no model is specified.
+// Flue model specifiers are "provider/model-id".
+export const DEFAULT_MODEL = "anthropic/claude-opus-4-8";
 
 // Environment bindings
 export interface Env {
@@ -17,8 +17,11 @@ export interface Env {
   GITHUB_APP_ID: string;
   GITHUB_APP_PRIVATE_KEY: string;
   GITHUB_WEBHOOK_SECRET: string;
-  OPENCODE_API_KEY: string;
+  ANTHROPIC_API_KEY: string;
   DEFAULT_MODEL: string;
+  // Deploy metadata surfaced at /version (set via `wrangler deploy --var`)
+  VERSION?: string;
+  COMMIT?: string;
   // Shared secret for /ask endpoint - empty means endpoint is disabled
   ASK_SECRET?: string;
   // Allowed orgs/users for GitHub App installation - JSON array binding
@@ -35,21 +38,25 @@ export interface Env {
   BONK_MAX_TRACK_SECS?: string;
 }
 
-// Request body for /ask endpoint
-// Runs OpenCode in the sandbox and returns SSE response
+// Request body for the ask workflow (POST /workflows/ask)
+// Runs a Flue agent against the repo in a Cloudflare Sandbox.
 export interface AskRequest {
-  // ULID assigned when request is received - used for tracing
-  id: string;
   owner: string;
   repo: string;
   prompt: string;
-  agent?: string;
+  // Flue model specifier, e.g. "anthropic/claude-opus-4-8"
   model?: string;
-  // Provider-specific reasoning effort level (e.g., "high", "max", "minimal").
-  // Maps to OpenCode's variant parameter on session.prompt().
-  variant?: string;
-  // Valid opencode.json/jsonc config to pass into the OpenCode session
-  config?: Config;
+  // Extra system instructions appended to the agent's defaults
+  instructions?: string;
+  // Reasoning effort, maps to Flue's thinkingLevel
+  thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+}
+
+// Result returned by the ask workflow
+export interface AskResult {
+  text: string;
+  changedFiles: string[] | null;
+  model: string;
 }
 
 // Image data extracted from comments

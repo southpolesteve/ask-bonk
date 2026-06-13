@@ -138,7 +138,7 @@ export const core: Core = {
 };
 
 // Get OIDC token from GitHub Actions
-export async function getOidcToken(audience: string = "opencode-github-action"): Promise<string> {
+export async function getOidcToken(audience: string = "bonk-github-action"): Promise<string> {
   const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
   const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 
@@ -216,22 +216,6 @@ export async function detectForkFromPR(
   } catch {
     return null;
   }
-}
-
-// Validates an OpenCode version string. Accepts "latest", "dev", or a semver-
-// like version (e.g. "1.2.16", "1.2.16-beta.1"). Returns the validated version
-// string, or "latest" for empty/invalid input.
-const SEMVER_RE = /^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/;
-
-export function validateOpenCodeVersion(input: string | undefined): string {
-  const trimmed = input?.trim();
-  if (!trimmed || trimmed === "latest" || trimmed === "dev") {
-    return trimmed || "latest";
-  }
-  if (SEMVER_RE.test(trimmed)) {
-    return trimmed;
-  }
-  return "latest";
 }
 
 // Checks whether the actual permission level meets the required level.

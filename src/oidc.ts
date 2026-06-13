@@ -52,7 +52,7 @@ export interface GitHubActionsJWTClaims {
 // Validates a GitHub Actions OIDC token using jose library
 export async function validateGitHubOIDCToken(
   token: string,
-  expectedAudience: string = "opencode-github-action",
+  expectedAudience: string = "bonk-github-action",
 ): Promise<Result<GitHubActionsJWTClaims, OIDCValidationError>> {
   return Result.tryPromise({
     try: async () => {

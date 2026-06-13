@@ -1,6 +1,6 @@
 # AGENTS.md
 
-GitHub code review bot built on Cloudflare Workers + Hono + TypeScript. Use `bun` exclusively.
+GitHub code review bot built on Cloudflare Workers + Hono + TypeScript, with [Flue](https://github.com/withastro/flue) as the agent framework. Use `bun` exclusively.
 
 ## Commands
 
@@ -48,17 +48,19 @@ When modifying `package.json`, always run `bun install` and commit both `package
 
 ### Operation Modes
 
-**`/webhooks` - GitHub Actions Mode**: Webhook events trigger GitHub Actions workflows via the composite action in `github/`. OpenCode runs inside the workflow, not in Bonk's infrastructure. The `RepoAgent` Durable Object tracks run status and posts failure comments.
+**`/webhooks` - GitHub Actions Mode**: Webhook events trigger GitHub Actions workflows via the composite action in `github/`. The Flue runner (`github/runner/`) runs inside the workflow via `flue run --target node`, not in Bonk's infrastructure. The `RepoAgent` Durable Object tracks run status and posts failure comments.
 
-**`/ask` - Direct Sandbox Mode**: Runs OpenCode directly in Cloudflare Sandbox for programmatic API access. Requires bearer auth (`ASK_SECRET`). Returns SSE stream.
+**`/workflows/ask` - Direct Sandbox Mode**: A Flue workflow that runs the agent against the repo in a Cloudflare Sandbox container for programmatic API access. Requires bearer auth (`ASK_SECRET`). Invoke with `?wait=result` for a synchronous JSON result, or stream run events from `GET /runs/:runId`.
 
 ### Project Structure
 
 ```
-src/                     # Cloudflare Workers application
-  index.ts               # Hono app entry, all route definitions, webhook handling
+src/                     # Cloudflare Workers application (Flue source root)
+  app.ts                 # Hono app entry, all route definitions, webhook handling; mounts flue() routes
+  cloudflare.ts          # Flue deployment module: top-level Worker exports (Sandbox, RepoAgent DOs)
+  workflows/
+    ask.ts               # Flue workflow: agent-in-Cloudflare-Sandbox for /workflows/ask
   github.ts              # GitHub API (Octokit with retry/throttling, GraphQL for context)
-  sandbox.ts             # Cloudflare Sandbox + OpenCode SDK integration
   agent.ts               # RepoAgent Durable Object (workflow run tracking, failure comments)
   events.ts              # Webhook event parsing and response formatting
   oidc.ts                # OIDC token validation, GitHub token exchange, cross-repo security
@@ -72,10 +74,12 @@ src/                     # Cloudflare Workers application
   hbs.d.ts               # TypeScript declarations for build-time constants + asset imports
 
 github/                  # GitHub Actions composite action
-  action.yml             # Composite action (mentions check, orchestration, opencode run, finalize)
+  action.yml             # Composite action (mentions check, orchestration, agent run, finalize)
   fork_guidance.md       # Template for fork PR comment-only mode instructions
+  runner/                # Flue runner project executed in the Actions runner
+    src/workflows/bonk.ts # Flue workflow: local() sandbox agent against the checkout
   script/
-    orchestrate.ts       # Pre-flight: permissions, setup, version, prompt, OIDC exchange, fork handling, tracking
+    orchestrate.ts       # Pre-flight: permissions, setup, prompt, OIDC exchange, fork handling, tracking
     finalize.ts          # Post-run: report status back to API (always runs, never fails the workflow)
     context.ts           # Context helpers, custom @actions/core replacement, fork detection
     http.ts              # HTTP utilities (fetchWithTimeout, fetchWithRetry with backoff)
@@ -146,10 +150,10 @@ mentions.skip != true  AND  preflight.skip != true  [AND additional per-step con
 |------|-----------|--------------|
 | 1. Check mentions | always | Matches comment body against trigger phrases; short-circuits workflow on miss |
 | 2. Setup bun | mentions passed | Installs bun 1.3 |
-| 3. Pre-flight orchestration | mentions passed | Single `bun run orchestrate.ts` consolidating 7 formerly separate steps |
-| 4. Install opencode | preflight passed | `bun install -g opencode-ai@latest` |
+| 3. Pre-flight orchestration | mentions passed | Single `bun run orchestrate.ts` consolidating formerly separate steps |
+| 4. Install Bonk runner | preflight passed | `bun install` in `github/runner/` (Flue runner project) |
 | 5. Configure Git | preflight passed | Sets bot identity, **replaces git credential with App token** |
-| 6. Run opencode | preflight passed + fork check | `timeout 45m` with `set +e` to capture exit code |
+| 6. Run Bonk agent | preflight passed + fork check | `flue run bonk --target node` with `timeout 45m` and `set +e` to capture exit code |
 | 7. Finalize | `if: always()` when preflight passed | Reports status; **never calls `setFailed()`** |
 
 ### Git Credential Replacement (Critical)
@@ -169,8 +173,8 @@ Outputs and env vars are scoped to individual steps. The orchestrator writes out
 
 - `GH_TOKEN` (GITHUB_ENV): App installation token from OIDC exchange
 - `PROMPT` / `value` output: assembled prompt from orchestrator
-- `PR_NUMBER`, `ISSUE_NUMBER` (env): passed to both opencode and finalize steps
-- `OPENCODE_STATUS` (env in finalize): the outcome of the opencode step
+- `PR_NUMBER`, `ISSUE_NUMBER` (env): passed to both the agent and finalize steps
+- `AGENT_STATUS` (env in finalize): the outcome of the agent step
 
 Multiline values in `GITHUB_ENV` and step outputs use random delimiters (`BONK_<uuid>`) to prevent injection attacks.
 
@@ -186,7 +190,7 @@ Multiline values in `GITHUB_ENV` and step outputs use random delimiters (`BONK_<
 Fork PRs use an OIDC-first approach:
 
 1. Always attempt OIDC exchange (never skip based on assumptions)
-2. If OIDC succeeds: run OpenCode in **comment-only mode** with fork guidance prompt
+2. If OIDC succeeds: run the agent in **comment-only mode** with fork guidance prompt
 3. If OIDC fails: post a "not supported on forks" comment (if `forks: true` input)
 4. Fork runs are not tracked via `/api/github/track` (no finalization needed)
 
@@ -379,8 +383,9 @@ Bias towards fewer, focused integration tests. More tests are not better.
 ### Configuration
 
 - Prefer JSONC for config files (see `wrangler.jsonc`, `wrangler.test.jsonc`).
-- Build-time constants (`__VERSION__`, `__COMMIT__`) are injected via wrangler `--define`.
-- Handlebars templates (`*.hbs`) and SQL files (`*.sql`) are imported as strings via wrangler `rules`.
+- Deploy metadata (`VERSION`, `COMMIT`) is passed via `wrangler deploy --var` and read from env at `/version`.
+- Handlebars templates (`*.hbs`) and SQL files (`*.sql`) are imported as strings via Vite `?raw` imports (Flue's build pipeline).
+- Build with `flue build --target cloudflare`; the worker entry is generated by Flue (no `main` in wrangler.jsonc).
 
 ### API Patterns
 

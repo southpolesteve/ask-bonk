@@ -1,0 +1,15 @@
+{
+  "name": "bonk-flue-runner",
+  "private": true,
+  "type": "module",
+  "description": "Flue-based agent runner for the Bonk GitHub Action",
+  "dependencies": {
+    "@flue/runtime": "^0.11.1",
+    "valibot": "^1.0.0"
+  },
+  "devDependencies": {
+    "@flue/cli": "^0.11.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,9 +1,8 @@
 import { Hono } from "hono";
-import { bearerAuth } from "hono/bearer-auth";
+import { flue } from "@flue/runtime/routing";
 import { ulid } from "ulid";
 import type {
   Env,
-  AskRequest,
   TrackWorkflowRequest,
   FinalizeWorkflowRequest,
   SetupWorkflowRequest,
@@ -30,7 +29,6 @@ import {
   validateOIDCAndExtractRepo,
 } from "./oidc";
 import { RepoAgent } from "./agent";
-import { runAsk } from "./sandbox";
 import { getAgentByName } from "agents";
 import {
   emitMetric,
@@ -41,9 +39,6 @@ import {
   eventsByActorQuery,
 } from "./metrics";
 import { log, createLogger, sanitizeSecrets } from "./log";
-
-export { Sandbox } from "@cloudflare/sandbox";
-export { RepoAgent };
 
 const GITHUB_REPO_URL = "https://github.com/ask-bonk/ask-bonk";
 
@@ -86,7 +81,9 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.get("/", (c) => c.redirect(GITHUB_REPO_URL, 302));
 app.get("/health", (c) => c.text("OK"));
-app.get("/version", (c) => c.json({ version: __VERSION__, commit: __COMMIT__ }));
+app.get("/version", (c) =>
+  c.json({ version: c.env.VERSION ?? "dev", commit: c.env.COMMIT ?? "unknown" }),
+);
 
 // Stats endpoints - public dashboards for webhook analytics
 const stats = new Hono<{ Bindings: Env }>();
@@ -139,93 +136,11 @@ app.post("/webhooks", async (c) => {
   return handleWebhook(c.req.raw, c.env);
 });
 
-// /ask endpoint - runs OpenCode directly in the sandbox
-// Requires bearer auth with ASK_SECRET. Returns SSE stream.
-// In future, responses may be routed to other destinations (email, Discord, etc)
-const ask = new Hono<{ Bindings: Env }>();
+// The /ask endpoint now lives at /workflows/ask as a Flue workflow
+// (see src/workflows/ask.ts). Its route middleware enforces ASK_SECRET
+// bearer auth; call it with ?wait=result for a synchronous response.
 
-ask.use("*", async (c, next) => {
-  const secret = c.env.ASK_SECRET;
-  // Empty or missing secret means endpoint is disabled
-  if (!secret) {
-    return c.json({ error: "Ask endpoint is disabled" }, 403);
-  }
-  const auth = bearerAuth({ token: secret });
-  return auth(c, next);
-});
-
-ask.post("/", async (c) => {
-  const startTime = Date.now();
-  const askId = ulid();
-  let rawBody: Omit<AskRequest, "id">;
-  try {
-    rawBody = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON body" }, 400);
-  }
-
-  // Validate required fields
-  if (!rawBody.owner || !rawBody.repo || !rawBody.prompt) {
-    return c.json({ error: "Missing required fields: owner, repo, prompt" }, 400);
-  }
-
-  // Build full request with ID
-  const body: AskRequest = { id: askId, ...rawBody };
-  const askLog = createLogger({
-    request_id: askId,
-    owner: body.owner,
-    repo: body.repo,
-  });
-
-  // Look up installation ID for this repo (uses cache, falls back to GitHub API)
-  const installationResult = await getInstallationId(c.env, body.owner, body.repo);
-  if (installationResult.isErr()) {
-    askLog.error("ask_no_installation", {
-      duration_ms: Date.now() - startTime,
-      error: installationResult.error.message,
-    });
-    return c.json(
-      {
-        error: `No GitHub App installation found for ${body.owner}/${body.repo}`,
-      },
-      404,
-    );
-  }
-  const { id: installationId, source: installationSource } = installationResult.value;
-
-  try {
-    const streamResult = await runAsk(c.env, installationId, body);
-    if (streamResult.isErr()) {
-      askLog.errorWithException("ask_failed", streamResult.error, {
-        installation_id: installationId,
-        installation_source: installationSource,
-        duration_ms: Date.now() - startTime,
-      });
-      return c.json({ error: streamResult.error.message }, 500);
-    }
-
-    // duration_ms logged in sandbox.ts when prompt completes (sandbox_prompt_completed)
-    return new Response(streamResult.value, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
-    });
-  } catch (error) {
-    const message = sanitizeSecrets(error instanceof Error ? error.message : "Unknown error");
-    askLog.errorWithException("ask_unhandled_error", error, {
-      installation_id: installationId,
-      installation_source: installationSource,
-      duration_ms: Date.now() - startTime,
-    });
-    return c.json({ error: message }, 500);
-  }
-});
-
-app.route("/ask", ask);
-
-// OIDC endpoints for OpenCode GitHub Action token exchange
+// OIDC endpoints for the Bonk GitHub Action token exchange
 const auth = new Hono<{ Bindings: Env }>();
 
 auth.get("/get_github_app_installation", async (c) => {
@@ -645,6 +560,10 @@ apiGithub.put("/track", async (c) => {
 });
 
 app.route("/api/github", apiGithub);
+
+// Flue's generated routes: /workflows/<name> (including /workflows/ask) and
+// /agents/<name>/<id>. Mounted last so explicit routes above take precedence.
+app.route("/", flue());
 
 export default app;
 

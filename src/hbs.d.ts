@@ -1,15 +1,10 @@
-// Build-time constants injected via wrangler --define flags (see package.json deploy script)
-declare const __VERSION__: string;
-declare const __COMMIT__: string;
-
-declare module "*.hbs" {
+declare module "*.hbs?raw" {
   const content: string;
   export default content;
 }
 
-// Wrangler uses "rules" with type: "Text" for non-JS assets (not Vite's ?raw suffix)
-// See: wrangler.jsonc rules configuration
-declare module "*.sql" {
+// Flue's build pipeline uses Vite, which imports text assets via the ?raw suffix
+declare module "*.sql?raw" {
   const content: string;
   export default content;
 }

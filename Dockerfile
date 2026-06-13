@@ -1,5 +1,7 @@
-# Use official Cloudflare sandbox base image
-FROM docker.io/cloudflare/sandbox:0.6.5
+# Use official Cloudflare sandbox base image.
+# Pin the tag to the @cloudflare/sandbox version in package.json — they're
+# versioned together.
+FROM docker.io/cloudflare/sandbox:0.7.21
 
 # Install system dependencies (rarely change - cached layer)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -10,15 +12,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
-
-# Add opencode install location to PATH
-ENV PATH="/root/.opencode/bin:${PATH}"
-
-# Install OpenCode CLI
-RUN curl -fsSL https://opencode.ai/install -o /tmp/install-opencode.sh \
-    && bash /tmp/install-opencode.sh \
-    && rm /tmp/install-opencode.sh \
-    && opencode --version
 
 # Install global Node.js tools (cached layer)
 RUN npm install -g \
@@ -33,9 +26,6 @@ RUN git config --global init.defaultBranch main \
 # Create workspace directory
 RUN mkdir -p /home/user/workspace
 WORKDIR /home/user/workspace
-
-# Expose OpenCode server port
-EXPOSE 4096
 
 # Default command
 CMD ["bash"]

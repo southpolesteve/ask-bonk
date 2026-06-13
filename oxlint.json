@@ -9,6 +9,7 @@
   "ignorePatterns": [
     "node_modules",
     "dist",
+    ".flue-vite",
     ".wrangler",
     ".tanstack",
     ".output",
